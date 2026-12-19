@@ -70,8 +70,11 @@
       </div>
 
       <div class="flex items-center gap-2">
+        <button id="syncDataBtn" type="button" class="px-3 py-1.5 rounded-lg bg-tossBlue hover:bg-blue-600 text-xs font-semibold text-white transition whitespace-nowrap">
+          최신 데이터 불러오기
+        </button>
         <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-card2 hover:bg-slate-700 border border-line text-xs font-medium text-slate-200 transition whitespace-nowrap">
-          data.json 불러오기
+          파일 직접 선택
           <input id="jsonImportInput" type="file" accept=".json,application/json" class="hidden" />
         </label>
         <button id="exportJsonBtn" type="button" class="px-3 py-1.5 rounded-lg bg-card2 hover:bg-slate-700 border border-line text-xs font-medium text-slate-200 transition whitespace-nowrap">
@@ -935,8 +938,37 @@ jobs:
       document.body.removeChild(ta);
     }
 
+    // Auto-load latest data.json when hosted on GitHub Pages (http/https)
+    async function tryAutoFetchData(manual = false) {
+      if (!location.protocol.startsWith('http')) {
+        if (manual) showToast('로컬/미리보기 화면에서는 data.json 불러오기 버튼으로 파일을 선택하세요.');
+        return;
+      }
+      try {
+        const res = await fetch('./data.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (!data || !data.holdings || !data.watchlist) throw new Error('Invalid format');
+        state = {
+          ...DEFAULT_STATE,
+          ...data,
+          settings: { ...DEFAULT_STATE.settings, ...(data.settings || {}) },
+          meta: { ...DEFAULT_STATE.meta, ...(data.meta || {}) },
+        };
+        saveState();
+        renderAll();
+        showToast('최신 data.json을 자동으로 불러왔습니다.');
+      } catch (e) {
+        if (manual) showToast('같은 폴더의 data.json을 불러오지 못했습니다.');
+      }
+    }
+
+    const syncBtn = document.getElementById('syncDataBtn');
+    if (syncBtn) syncBtn.addEventListener('click', () => tryAutoFetchData(true));
+
     // Init
     renderAll();
+    tryAutoFetchData(false);
   </script>
 </body>
 </html>
