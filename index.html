@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[팀장] 미국주식 대시보드 — 토스증권 연동 프로토타입</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'Apple SD Gothic Neo', 'Malgun Gothic', 'sans-serif'] },
+          colors: {
+            bg: '#0d1117',
+            card: '#161b22',
+            card2: '#1c222b',
+            line: '#2b3340',
+            tossRed: '#f04452',
+            tossBlue: '#3182f6',
+            tossGreen: '#22c55e',
+            tossAmber: '#f59e0b',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background: #0d1117; color: #e6edf3; font-family: 'Inter', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
+    .num { font-variant-numeric: tabular-nums; }
+    .tab-active { background: #3182f6; color: #ffffff; }
+    .tab-inactive { background: #1c222b; color: #9ca3af; }
+    .tab-inactive:hover { color: #e6edf3; background: #262e3a; }
+    .chip-active { background: #e6edf3; color: #0d1117; }
+    .chip-inactive { background: #1c222b; color: #9ca3af; border: 1px solid #2b3340; }
+    .chip-inactive:hover { color: #e6edf3; }
+    input[type="range"] { accent-color: #3182f6; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0d1117; }
+    ::-webkit-scrollbar-thumb { background: #2b3340; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-14">
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-sm text-white shadow-2xl"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-bg/95 backdrop-blur border-b border-line">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-tossBlue/20 border border-tossBlue/40 flex items-center justify-center text-tossBlue font-extrabold text-sm shrink-0">팀장</div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold leading-tight truncate">미국주식 대시보드</h1>
+          <div class="flex items-center gap-2 text-xs text-slate-400">
+            <span class="inline-flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-tossGreen"></span>
+              매일 06:10 KST 자동 갱신
+            </span>
+            <span class="hidden sm:inline">•</span>
+            <span id="lastUpdatedLabel" class="truncate">기준: 2026-12-18 미장 마감</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-card2 hover:bg-slate-700 border border-line text-xs font-medium text-slate-200 transition whitespace-nowrap">
+          data.json 불러오기
+          <input id="jsonImportInput" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="exportJsonBtn" type="button" class="px-3 py-1.5 rounded-lg bg-card2 hover:bg-slate-700 border border-line text-xs font-medium text-slate-200 transition whitespace-nowrap">
+          현재 JSON 저장
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-6xl mx-auto px-4 pb-3 flex items-center gap-2 overflow-x-auto">
+      <button type="button" data-tab="portfolio" class="nav-tab tab-active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+        내 계좌 (토스)
+      </button>
+      <button type="button" data-tab="watchlist" class="nav-tab tab-inactive px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+        검토·정찰 <span id="watchlistBadge" class="ml-1 px-1.5 py-0.5 rounded-full bg-black/30 text-[11px] num">0</span>
+      </button>
+      <button type="button" data-tab="virtual" class="nav-tab tab-inactive px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+        실전 기록 (가상) <span id="triggeredBadge" class="ml-1 px-1.5 py-0.5 rounded-full bg-tossRed/25 text-tossRed text-[11px] num">0</span>
+      </button>
+      <button type="button" data-tab="automation" class="nav-tab tab-inactive px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+        자동 갱신 설정
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 pt-5 space-y-5">
+
+    <!-- TAB 1: PORTFOLIO -->
+    <section id="tab-portfolio" class="tab-panel fade-in space-y-4">
+      <!-- Risk Alert Banner -->
+      <div class="rounded-2xl bg-tossAmber/10 border border-tossAmber/30 p-3.5 flex items-start gap-3">
+        <div class="text-tossAmber text-lg leading-none mt-0.5">!</div>
+        <div class="text-xs sm:text-sm text-amber-100/90 leading-relaxed">
+          <strong class="font-semibold text-tossAmber">집중 리스크 경고:</strong>
+          상위 2종목(솔리드 파워 56.2% + 사이퍼 디지털 32.8%)이 전체 계좌의 <strong class="num text-white">89.0%</strong>를 차지합니다.
+          두 종목 모두 적자·고변동성 단계이므로 신규 추가 매수(물타기) 대신 아래 <strong>검토·정찰</strong> 규칙을 통과한 코어 종목으로 분산을 권장합니다.
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="rounded-2xl bg-card border border-line p-4">
+          <div class="text-xs text-slate-400">총 평가금액</div>
+          <div id="kpiTotalVal" class="mt-1 text-lg sm:text-xl font-bold num">15,674,961원</div>
+          <div class="mt-1 text-[11px] text-slate-500 num">원금 약 33,930,766원</div>
+        </div>
+        <div class="rounded-2xl bg-card border border-line p-4">
+          <div class="text-xs text-slate-400">총 평가손익</div>
+          <div id="kpiTotalPnl" class="mt-1 text-lg sm:text-xl font-bold num text-tossBlue">-18,255,805원</div>
+          <div class="mt-1 text-[11px] font-semibold num text-tossBlue">-53.80%</div>
+        </div>
+        <div class="rounded-2xl bg-card border border-line p-4">
+          <div class="text-xs text-slate-400">원금 회복 필요</div>
+          <div class="mt-1 text-lg sm:text-xl font-bold num text-tossAmber">+116.5%</div>
+          <div class="mt-1 text-[11px] text-slate-500">손실 복구 기준 수익률</div>
+        </div>
+        <div class="rounded-2xl bg-card border border-line p-4">
+          <div class="text-xs text-slate-400">환율 (USD/KRW)</div>
+          <div id="kpiFx" class="mt-1 text-lg sm:text-xl font-bold num">1,345.54원</div>
+          <div class="mt-1 text-[11px] text-slate-500">QQQ $677.90 (2026-12-18)</div>
+        </div>
+      </div>
+
+      <!-- Chart + Breakdown -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="rounded-2xl bg-card border border-line p-4 flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold">비중 분포</h2>
+            <span class="text-[11px] text-slate-400">토스 캡처 기준</span>
+          </div>
+          <div class="relative h-56 w-full">
+            <canvas id="allocChart"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-2 rounded-2xl bg-card border border-line p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="text-sm font-bold">보유 종목 진단 & 액션</h2>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" data-pfilter="all" class="pfilter-btn chip-active px-2.5 py-1 rounded-full text-[11px] font-medium">전체</button>
+              <button type="button" data-pfilter="hold" class="pfilter-btn chip-inactive px-2.5 py-1 rounded-full text-[11px] font-medium">핵심 보유</button>
+              <button type="button" data-pfilter="warn" class="pfilter-btn chip-inactive px-2.5 py-1 rounded-full text-[11px] font-medium">축소·주의</button>
+              <button type="button" data-pfilter="trim" class="pfilter-btn chip-inactive px-2.5 py-1 rounded-full text-[11px] font-medium">정리 후보</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[540px]">
+              <thead>
+                <tr class="border-b border-line text-[11px] text-slate-400">
+                  <th class="py-2 pr-2 font-medium">종목</th>
+                  <th class="py-2 px-2 font-medium text-right">평가금 / 비중</th>
+                  <th class="py-2 px-2 font-medium text-right">손익 (수익률)</th>
+                  <th class="py-2 px-2 font-medium text-right">현재가 / 목표가</th>
+                  <th class="py-2 pl-2 font-medium">팀장 판단</th>
+                </tr>
+              </thead>
+              <tbody id="holdingsTbody" class="divide-y divide-line/60 text-xs sm:text-sm"></tbody>
+            </table>
+          </div>
+          <p class="mt-3 text-[11px] text-slate-500">
+            * 현재가/목표가 컨센서스는 2026년 12월 기준 공개 리서치 집계치이며, 달러 예수금은 업로드된 화면에 표시되지 않아 제외되었습니다.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: WATCHLIST -->
+    <section id="tab-watchlist" class="tab-panel hidden fade-in space-y-4">
+      <!-- Rule Control Bar -->
+      <div class="rounded-2xl bg-card border border-line p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold">진입 규칙 & 건당 가상 투자금 설정</h2>
+            <p class="text-xs text-slate-400 mt-0.5">슬라이더나 금액을 바꾸면 <strong>대기/체결 상태</strong>와 <strong>실전 기록(가상)</strong> 수익금이 즉시 다시 계산됩니다.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-tossBlue/15 text-tossBlue text-xs font-semibold num" id="activeRuleSummary">진입: -20% / 건당 1,000만 원</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-xl bg-card2 border border-line p-3">
+            <div class="flex items-center justify-between text-xs mb-2">
+              <span class="text-slate-300 font-medium">처음 관찰가 대비 하락 트리거</span>
+              <span id="triggerPctLabel" class="font-bold text-tossBlue num">-20%</span>
+            </div>
+            <input id="triggerSlider" type="range" min="-40" max="-5" step="1" value="-20" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-500 mt-1 num">
+              <span>-40% (보수적)</span>
+              <span>-20% (기본)</span>
+              <span>-5% (공격적)</span>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-card2 border border-line p-3">
+            <div class="flex items-center justify-between text-xs mb-2">
+              <span class="text-slate-300 font-medium">건당 가상 투자금 (원)</span>
+              <div class="flex gap-1">
+                <button type="button" data-amt="1000000" class="amt-preset px-2 py-0.5 rounded bg-card border border-line text-[10px] hover:border-tossBlue">100만</button>
+                <button type="button" data-amt="3000000" class="amt-preset px-2 py-0.5 rounded bg-card border border-line text-[10px] hover:border-tossBlue">300만</button>
+                <button type="button" data-amt="10000000" class="amt-preset px-2 py-0.5 rounded bg-tossBlue text-white border border-tossBlue text-[10px]">1,000만</button>
+              </div>
+            </div>
+            <input id="positionSizeInput" type="number" min="100000" step="100000" value="10000000"
+              class="w-full px-3 py-1.5 rounded-lg bg-bg border border-line text-sm font-semibold num focus:outline-none focus:border-tossBlue" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Watchlist Table -->
+      <div class="rounded-2xl bg-card border border-line p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-bold">검토·정찰 종목</h2>
+            <span id="watchlistCountLabel" class="text-xs text-slate-400 num"></span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-wfilter="all" class="wfilter-btn chip-active px-2.5 py-1 rounded-full text-[11px] font-medium">전체</button>
+            <button type="button" data-wfilter="triggered" class="wfilter-btn chip-inactive px-2.5 py-1 rounded-full text-[11px] font-medium">체결</button>
+            <button type="button" data-wfilter="waiting" class="wfilter-btn chip-inactive px-2.5 py-1 rounded-full text-[11px] font-medium">대기</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[660px]">
+            <thead>
+              <tr class="border-b border-line text-[11px] text-slate-400">
+                <th class="py-2 pr-2 font-medium">종목 (기준)</th>
+                <th class="py-2 px-2 font-medium text-right">처음 관찰가</th>
+                <th class="py-2 px-2 font-medium text-right">현재가</th>
+                <th class="py-2 px-2 font-medium text-right">관찰가 대비</th>
+                <th class="py-2 px-2 font-medium text-right">진입가까지</th>
+                <th class="py-2 px-2 font-medium text-center">상태</th>
+                <th class="py-2 pl-2 font-medium text-right">시뮬 / 삭제</th>
+              </tr>
+            </thead>
+            <tbody id="watchlistTbody" class="divide-y divide-line/60 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+        <p class="text-[11px] text-slate-500">
+          * 초기 샘플은 2026년 12월 검증 시세(NVDA·MSFT 1개월 전 대비 등락, AVGO·JEPQ·QQQ 52주 고점 기준)로 구성되었으며, 아래에서 직접 종목을 추가하거나 가격 변동(-5% 버튼)을 테스트할 수 있습니다.
+        </p>
+
+        <!-- Add Ticker Form -->
+        <form id="addWatchForm" class="pt-3 border-t border-line grid grid-cols-2 sm:grid-cols-6 gap-2">
+          <input id="newTicker" type="text" placeholder="티커 (예: AAPL)" required class="px-3 py-2 rounded-lg bg-bg border border-line text-xs focus:outline-none focus:border-tossBlue uppercase" />
+          <input id="newName" type="text" placeholder="종목명 (예: 애플)" required class="px-3 py-2 rounded-lg bg-bg border border-line text-xs focus:outline-none focus:border-tossBlue" />
+          <input id="newObsPrice" type="number" step="0.01" min="0.01" placeholder="관찰가 ($)" required class="px-3 py-2 rounded-lg bg-bg border border-line text-xs num focus:outline-none focus:border-tossBlue" />
+          <input id="newCurPrice" type="number" step="0.01" min="0.01" placeholder="현재가 ($)" required class="px-3 py-2 rounded-lg bg-bg border border-line text-xs num focus:outline-none focus:border-tossBlue" />
+          <input id="newNote" type="text" placeholder="기준 (예: 직접등록)" class="px-3 py-2 rounded-lg bg-bg border border-line text-xs focus:outline-none focus:border-tossBlue" />
+          <button type="submit" class="px-3 py-2 rounded-lg bg-tossBlue hover:bg-blue-600 text-white text-xs font-semibold transition">
+            + 관찰 추가
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 3: VIRTUAL RECORD (VS QQQ) -->
+    <section id="tab-virtual" class="tab-panel hidden fade-in space-y-4">
+      <div class="rounded-2xl bg-card border border-line p-4">
+        <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-bold">실전 기록 (가상)</h2>
+              <span class="px-2 py-0.5 rounded bg-tossAmber/20 text-tossAmber text-[10px] font-semibold">시뮬레이션</span>
+            </div>
+            <p id="virtualSubtitle" class="text-xs text-slate-400 mt-1">
+              관찰 종목 중 진입 조건(-20%)에 닿은 종목마다 3가지 규칙을 가상으로 붙이고, 같은 날 QQQ 매수 수익금과 비교합니다.
+            </p>
+          </div>
+          <div class="text-right text-[11px] text-slate-400 num">
+            <div>갱신: 매일 06:10 KST</div>
+            <div id="virtualCountText" class="text-slate-200 font-semibold mt-0.5"></div>
+          </div>
+        </div>
+
+        <!-- Comparison Table mirroring user's screenshot -->
+        <div class="overflow-x-auto rounded-xl border border-line">
+          <table class="w-full text-left border-collapse min-w-[520px]">
+            <thead>
+              <tr class="bg-card2 border-b border-line text-xs text-slate-300">
+                <th class="py-2.5 px-3 font-semibold">규칙</th>
+                <th class="py-2.5 px-3 font-semibold text-right">지금까지 (가상)</th>
+                <th class="py-2.5 px-3 font-semibold text-right">같은 날 QQQ</th>
+                <th class="py-2.5 px-3 font-semibold text-right">QQQ 대비 알파</th>
+              </tr>
+            </thead>
+            <tbody id="rulesCompareTbody" class="divide-y divide-line text-xs sm:text-sm num"></tbody>
+          </table>
+        </div>
+
+        <!-- Chart -->
+        <div class="mt-4">
+          <div class="text-xs text-slate-400 mb-2">규칙별 누적 가상 손익 vs QQQ 벤치마크 (원)</div>
+          <div class="relative h-64 w-full">
+            <canvas id="rulesChart"></canvas>
+          </div>
+        </div>
+
+        <ul class="mt-4 space-y-1 text-xs text-slate-400 list-disc pl-4">
+          <li>갱신은 하루 1번, 한국시간 아침 6시 10분 이후(미국 정규장 마감 직후)입니다.</li>
+          <li id="waitingNotice">아직 진입 조건에 닿지 않은 종목은 '대기'로 두며, 체결되면 자동으로 아래 표에 들어옵니다.</li>
+          <li>실제 매매 이력이 없는 프로토타입이므로, 위 손익은 진입가 대비 현재가와 설정한 규칙 계수(익절·손절·분할)로 산출한 <strong>가상 시뮬레이션</strong> 수치입니다.</li>
+        </ul>
+      </div>
+
+      <!-- Triggered Trade Log -->
+      <div class="rounded-2xl bg-card border border-line p-4">
+        <h3 class="text-sm font-bold mb-3">체결된 가상 매매 내역</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[560px]">
+            <thead>
+              <tr class="border-b border-line text-[11px] text-slate-400">
+                <th class="py-2 pr-2 font-medium">종목</th>
+                <th class="py-2 px-2 font-medium text-right">진입 기준가</th>
+                <th class="py-2 px-2 font-medium text-right">현재가</th>
+                <th class="py-2 px-2 font-medium text-right">진입 후 등락</th>
+                <th class="py-2 px-2 font-medium text-right">규칙 A 손익</th>
+                <th class="py-2 pl-2 font-medium text-right">QQQ 비교</th>
+              </tr>
+            </thead>
+            <tbody id="triggeredLogTbody" class="divide-y divide-line/60 text-xs sm:text-sm num"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: AUTOMATION SETUP -->
+    <section id="tab-automation" class="tab-panel hidden fade-in space-y-4">
+      <div class="rounded-2xl bg-card border border-line p-4 space-y-3">
+        <h2 class="text-base font-bold">매일 06:10 KST 자동 갱신 연동 가이드</h2>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          이 미리보기 화면은 보안을 위해 내 컴퓨터나 외부 개인 서버에 직접 접속하지 않습니다.
+          대신 함께 제공된 <strong>자동 갱신 키트(auto_updater_kit.zip)</strong>를 GitHub(무료)에 올리면,
+          매일 한국시간 오전 6시 10분(<code class="px-1.5 py-0.5 rounded bg-bg border border-line text-[11px]">21:10 UTC</code>)에 자동으로 미국 종가와 QQQ를 조회해
+          <code class="px-1.5 py-0.5 rounded bg-bg border border-line text-[11px]">data.json</code>을 업데이트하고 폰 주소로 대시보드를 띄울 수 있습니다.
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+          <div class="rounded-xl bg-card2 border border-line p-3.5">
+            <div class="text-tossBlue font-bold text-xs mb-1">STEP 1</div>
+            <div class="font-semibold text-sm mb-1">GitHub 저장소 생성</div>
+            <p class="text-xs text-slate-400">키트의 파일들(<code>update_data.py</code>, <code>data.json</code>, <code>index.html</code>, <code>.github/workflows/daily_update.yml</code>)을 비공개 또는 공개 저장소에 업로드합니다.</p>
+          </div>
+          <div class="rounded-xl bg-card2 border border-line p-3.5">
+            <div class="text-tossBlue font-bold text-xs mb-1">STEP 2</div>
+            <div class="font-semibold text-sm mb-1">GitHub Actions 자동 실행</div>
+            <p class="text-xs text-slate-400">매일 21:10 UTC(한국 06:10)에 <code>yfinance</code>로 전일 종가·환율·QQQ를 갱신하고 <code>-20%</code> 도달 종목을 자동으로 체결 처리합니다.</p>
+          </div>
+          <div class="rounded-xl bg-card2 border border-line p-3.5">
+            <div class="text-tossBlue font-bold text-xs mb-1">STEP 3</div>
+            <div class="font-semibold text-sm mb-1">폰에서 바로 보기</div>
+            <p class="text-xs text-slate-400">GitHub Pages를 켜면 고정 웹 주소가 생깁니다. 또는 생성된 <code>data.json</code>을 상단 <strong>data.json 불러오기</strong> 버튼으로 바로 읽어도 됩니다.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-card border border-line p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold">GitHub Actions 스케줄 (매일 아침 6시 10분 KST)</h3>
+          <button type="button" id="copyYamlBtn" class="px-2.5 py-1 rounded-lg bg-card2 hover:bg-slate-700 border border-line text-[11px] font-medium">복사</button>
+        </div>
+        <pre id="yamlSnippet" class="p-3 rounded-xl bg-bg border border-line text-[11px] text-slate-300 overflow-x-auto leading-relaxed">name: Daily US Stock Update
+on:
+  schedule:
+    - cron: '10 21 * * 1-5'  # 화~토 06:10 KST (미국 정규장 마감 직후)
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install yfinance
+      - run: python update_data.py
+      - run: |
+          git config user.name "stock-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data.json
+          git commit -m "chore: daily close update" || exit 0
+          git push</pre>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // --- Grounded Initial Data (Dec 18, 2026 close / Toss Securities screenshot) ---
+    const DEFAULT_STATE = {
+      meta: {
+        lastUpdated: '2026-12-18 미장 마감 (KST 06:10 기준)',
+        usdKrw: 1345.54,
+        qqqPrice: 677.90,
+        qqq1mChangePct: 1.18,
+      },
+      settings: {
+        triggerPct: -20,
+        positionSizeKrw: 10000000,
+      },
+      holdings: [
+        { ticker: 'SLDP', name: '솔리드 파워', qty: 4514, evalKrw: 8807249, pnlKrw: -10767525, pnlPct: -55.00, curPrice: 1.40, targetPrice: 6.92, action: '물타기 금지 / 반등 시 축소', group: 'warn', color: '#3182f6' },
+        { ticker: 'CIFR', name: '사이퍼 디지털', qty: 487, evalKrw: 5136800, pnlKrw: -6942324, pnlPct: -57.47, curPrice: 7.84, targetPrice: 20.33, action: '실적 확인 후 분할 축소', group: 'warn', color: '#60a5fa' },
+        { ticker: 'OUST', name: '아우스터', qty: 30, evalKrw: 1218611, pnlKrw: 59585, pnlPct: 5.14, curPrice: 30.15, targetPrice: 58.00, action: '핵심 보유 (유지)', group: 'hold', color: '#f04452' },
+        { ticker: 'EOSE', name: '이오스 에너지', qty: 214, evalKrw: 426118, pnlKrw: -580224, pnlPct: -57.65, curPrice: 1.40, targetPrice: 6.69, action: '소액 관망', group: 'warn', color: '#f59e0b' },
+        { ticker: 'JEPQ', name: 'JEPQ', qty: 1, evalKrw: 74218, pnlKrw: -13064, pnlPct: -14.96, curPrice: 55.09, targetPrice: null, action: '코어 비중 확대 후보', group: 'hold', color: '#22c55e' },
+        { ticker: 'ETC', name: '자투리 4종 (ONDS·RZLV·KEEL·PLUG)', qty: 4, evalKrw: 11960, pnlKrw: -12251, pnlPct: -50.60, curPrice: null, targetPrice: null, action: '정리 권장', group: 'trim', color: '#64748b' },
+      ],
+      watchlist: [
+        { id: 'w-nvda', ticker: 'NVDA', name: '엔비디아', obsPrice: 156.05, curPrice: 123.28, note: '1M 전 대비', qqqEntryReturnPct: -5.9 },
+        { id: 'w-avgo', ticker: 'AVGO', name: '브로드컴', obsPrice: 495.00, curPrice: 391.05, note: '52주 고점', qqqEntryReturnPct: -3.2 },
+        { id: 'w-msft', ticker: 'MSFT', name: '마이크로소프트', obsPrice: 518.15, curPrice: 422.29, note: '1M 전 대비', qqqEntryReturnPct: -4.1 },
+        { id: 'w-jepq', ticker: 'JEPQ', name: 'JEPQ', obsPrice: 61.72, curPrice: 55.09, note: '52주 고점', qqqEntryReturnPct: -1.8 },
+        { id: 'w-qqq', ticker: 'QQQ', name: '인베스코 QQQ', obsPrice: 762.86, curPrice: 677.90, note: '52주 고점(벤치)', qqqEntryReturnPct: 0.0 },
+        { id: 'w-oust', ticker: 'OUST', name: '아우스터', obsPrice: 30.15, curPrice: 30.15, note: '현재가 등록', qqqEntryReturnPct: 0.0 },
+      ],
+    };
+
+    const STORAGE_KEY = 'toss_ai_dashboard_v1';
+    let state = loadState();
+    let portfolioFilter = 'all';
+    let watchlistFilter = 'all';
+    let allocChart = null;
+    let rulesChart = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.holdings && parsed.watchlist && parsed.settings) return parsed;
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function fmtKrw(n) {
+      const sign = n > 0 ? '+' : '';
+      return sign + Math.round(n).toLocaleString('ko-KR') + '원';
+    }
+
+    function fmtMan(n) {
+      const man = n / 10000;
+      const sign = man > 0 ? '+' : '';
+      return sign + Math.round(man).toLocaleString('ko-KR') + '만';
+    }
+
+    function fmtUsd(n) {
+      return n == null ? '-' : '$' + Number(n).toFixed(2);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    // --- Calculations ---
+    function getWatchItemMetrics(w) {
+      const obs = Number(w.obsPrice) || 1;
+      const cur = Number(w.curPrice) || 0;
+      const changePct = ((cur - obs) / obs) * 100;
+      const triggerPct = Number(state.settings.triggerPct);
+      const triggerPrice = obs * (1 + triggerPct / 100);
+      const distToTriggerPct = ((cur - triggerPrice) / cur) * 100; // positive = still above trigger
+      const isTriggered = changePct <= triggerPct + 0.0001;
+      const afterEntryPct = isTriggered ? ((cur - triggerPrice) / triggerPrice) * 100 : 0;
+      return { obs, cur, changePct, triggerPrice, distToTriggerPct, isTriggered, afterEntryPct };
+    }
+
+    function computeRulesSummary() {
+      const pos = Math.max(100000, Number(state.settings.positionSizeKrw) || 10000000);
+      const triggered = state.watchlist.map(w => ({ w, m: getWatchItemMetrics(w) })).filter(x => x.m.isTriggered);
+
+      let ruleA = 0, ruleB = 0, ruleC = 0, qqqSum = 0;
+      let ruleAClosed = 0;
+
+      const logs = triggered.map(({ w, m }) => {
+        // Rule A: +15% TP / -10% SL capped swing simulation from entry trigger price
+        const retA = Math.max(-10, Math.min(15, m.afterEntryPct));
+        const closedA = m.afterEntryPct >= 15 || m.afterEntryPct <= -10;
+        if (closedA) ruleAClosed++;
+        const pnlA = pos * (retA / 100);
+
+        // Rule B: Hold raw performance from entry trigger price
+        const pnlB = pos * (m.afterEntryPct / 100);
+
+        // Rule C: Split entry (50% at trigger, 50% at additional -10% below trigger)
+        const secondTrig = m.triggerPrice * 0.9;
+        const avgEntryC = m.cur <= secondTrig ? (m.triggerPrice + secondTrig) / 2 : m.triggerPrice;
+        const investedC = m.cur <= secondTrig ? pos : pos * 0.5;
+        const retC = ((m.cur - avgEntryC) / avgEntryC) * 100;
+        const pnlC = investedC * (retC / 100);
+
+        // Benchmark: Same-day QQQ hypothetical return
+        const qqqRet = Number(w.qqqEntryReturnPct || 0);
+        const pnlQqq = pos * (qqqRet / 100);
+
+        ruleA += pnlA;
+        ruleB += pnlB;
+        ruleC += pnlC;
+        qqqSum += pnlQqq;
+
+        return { w, m, pnlA, pnlB, pnlC, pnlQqq, qqqRet, closedA };
+      });
+
+      return { triggered, logs, ruleA, ruleB, ruleC, qqqSum, ruleAClosed };
+    }
+
+    // --- Render Portfolio Tab ---
+    function renderPortfolio() {
+      const totalEval = state.holdings.reduce((s, h) => s + Number(h.evalKrw || 0), 0);
+      const totalPnl = state.holdings.reduce((s, h) => s + Number(h.pnlKrw || 0), 0);
+      document.getElementById('lastUpdatedLabel').textContent = '기준: ' + state.meta.lastUpdated;
+      document.getElementById('kpiTotalVal').textContent = totalEval.toLocaleString('ko-KR') + '원';
+      document.getElementById('kpiTotalPnl').textContent = fmtKrw(totalPnl);
+      document.getElementById('kpiFx').textContent = Number(state.meta.usdKrw).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '원';
+
+      const rows = state.holdings.filter(h => portfolioFilter === 'all' || h.group === portfolioFilter);
+      const tbody = document.getElementById('holdingsTbody');
+      tbody.innerHTML = rows.map(h => {
+        const wPct = totalEval > 0 ? (h.evalKrw / totalEval) * 100 : 0;
+        const pnlCls = h.pnlKrw >= 0 ? 'text-tossRed' : 'text-tossBlue';
+        const badgeCls = h.group === 'hold'
+          ? 'bg-tossGreen/15 text-tossGreen border-tossGreen/30'
+          : h.group === 'warn'
+            ? 'bg-tossAmber/15 text-tossAmber border-tossAmber/30'
+            : 'bg-slate-700/60 text-slate-300 border-slate-600';
+        const targetStr = h.targetPrice != null ? fmtUsd(h.targetPrice) : '-';
+        const curStr = h.curPrice != null ? fmtUsd(h.curPrice) : '-';
+        return `
+          <tr class="hover:bg-card2/60 transition">
+            <td class="py-2.5 pr-2">
+              <div class="font-semibold text-slate-100">${h.name}</div>
+              <div class="text-[11px] text-slate-400 num">${h.ticker} · ${h.qty.toLocaleString('ko-KR')}주</div>
+            </td>
+            <td class="py-2.5 px-2 text-right num">
+              <div class="font-medium">${h.evalKrw.toLocaleString('ko-KR')}원</div>
+              <div class="text-[11px] text-slate-400">${wPct.toFixed(1)}%</div>
+            </td>
+            <td class="py-2.5 px-2 text-right num ${pnlCls}">
+              <div class="font-medium">${fmtKrw(h.pnlKrw)}</div>
+              <div class="text-[11px] font-semibold">${h.pnlPct > 0 ? '+' : ''}${h.pnlPct.toFixed(2)}%</div>
+            </td>
+            <td class="py-2.5 px-2 text-right num">
+              <div>${curStr}</div>
+              <div class="text-[11px] text-slate-400">목표 ${targetStr}</div>
+            </td>
+            <td class="py-2.5 pl-2">
+              <span class="inline-block px-2 py-0.5 rounded-full border text-[11px] font-medium whitespace-nowrap ${badgeCls}">${h.action}</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const ctx = document.getElementById('allocChart');
+      if (allocChart) allocChart.destroy();
+      allocChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: state.holdings.map(h => h.ticker === 'ETC' ? '기타' : h.ticker),
+          datasets: [{
+            data: state.holdings.map(h => h.evalKrw),
+            backgroundColor: state.holdings.map(h => h.color || '#64748b'),
+            borderColor: '#161b22',
+            borderWidth: 2,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 11 } }
+            },
+            tooltip: {
+              callbacks: {
+                label: (c) => {
+                  const pct = totalEval > 0 ? ((c.raw / totalEval) * 100).toFixed(1) : '0.0';
+                  return `${c.label}: ${Number(c.raw).toLocaleString('ko-KR')}원 (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // --- Render Watchlist Tab ---
+    function renderWatchlist() {
+      const trig = Number(state.settings.triggerPct);
+      const pos = Number(state.settings.positionSizeKrw);
+      document.getElementById('triggerPctLabel').textContent = `${trig}%`;
+      document.getElementById('activeRuleSummary').textContent = `진입: ${trig}% / 건당 ${Math.round(pos / 10000).toLocaleString('ko-KR')}만 원`;
+      document.getElementById('triggerSlider').value = trig;
+      document.getElementById('positionSizeInput').value = pos;
+
+      const enriched = state.watchlist.map(w => ({ w, m: getWatchItemMetrics(w) }));
+      const trigCount = enriched.filter(x => x.m.isTriggered).length;
+      const waitCount = enriched.length - trigCount;
+
+      document.getElementById('watchlistBadge').textContent = enriched.length;
+      document.getElementById('triggeredBadge').textContent = trigCount;
+      document.getElementById('watchlistCountLabel').textContent = `체결 ${trigCount} / 대기 ${waitCount}`;
+
+      const filtered = enriched.filter(({ m }) => {
+        if (watchlistFilter === 'triggered') return m.isTriggered;
+        if (watchlistFilter === 'waiting') return !m.isTriggered;
+        return true;
+      });
+
+      const tbody = document.getElementById('watchlistTbody');
+      tbody.innerHTML = filtered.map(({ w, m }) => {
+        const chgCls = m.changePct >= 0 ? 'text-tossRed' : 'text-tossBlue';
+        const statusHtml = m.isTriggered
+          ? `<span class="inline-block px-2 py-0.5 rounded-full bg-tossRed/20 text-tossRed border border-tossRed/30 text-[11px] font-semibold">체결</span>`
+          : `<span class="inline-block px-2 py-0.5 rounded-full bg-slate-700/60 text-slate-300 border border-slate-600 text-[11px]">대기</span>`;
+        const distStr = m.isTriggered
+          ? `<span class="text-tossGreen text-[11px]">도달 (${fmtUsd(m.triggerPrice)})</span>`
+          : `<span class="text-slate-300">-${Math.max(0, ((m.cur - m.triggerPrice) / m.cur) * 100).toFixed(1)}%</span>`;
+        return `
+          <tr class="hover:bg-card2/60 transition">
+            <td class="py-2.5 pr-2">
+              <div class="font-semibold text-slate-100">${w.name} <span class="text-xs text-slate-400">${w.ticker}</span></div>
+              <div class="text-[11px] text-slate-500">${w.note || '직접 등록'}</div>
+            </td>
+            <td class="py-2.5 px-2 text-right num text-slate-300">${fmtUsd(m.obs)}</td>
+            <td class="py-2.5 px-2 text-right num font-semibold">${fmtUsd(m.cur)}</td>
+            <td class="py-2.5 px-2 text-right num font-semibold ${chgCls}">${m.changePct > 0 ? '+' : ''}${m.changePct.toFixed(1)}%</td>
+            <td class="py-2.5 px-2 text-right num">${distStr}</td>
+            <td class="py-2.5 px-2 text-center">${statusHtml}</td>
+            <td class="py-2.5 pl-2 text-right whitespace-nowrap">
+              <button type="button" data-drop-id="${w.id}" class="drop-btn px-2 py-1 rounded bg-card2 hover:bg-tossBlue/20 border border-line text-[10px] text-slate-200 mr-1" title="현재가 5% 하락 시뮬레이션">-5%</button>
+              <button type="button" data-del-id="${w.id}" class="del-btn px-2 py-1 rounded bg-card2 hover:bg-red-900/40 border border-line text-[10px] text-slate-400 hover:text-tossRed">삭제</button>
+            </td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="7" class="py-8 text-center text-slate-500 text-xs">조건에 맞는 관찰 종목이 없습니다.</td></tr>`;
+
+      tbody.querySelectorAll('.drop-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = state.watchlist.find(x => x.id === btn.dataset.dropId);
+          if (!item) return;
+          item.curPrice = Number((item.curPrice * 0.95).toFixed(2));
+          saveState();
+          renderAll();
+          showToast(`${item.ticker} 현재가 -5% 시뮬레이션 반영 (${fmtUsd(item.curPrice)})`);
+        });
+      });
+
+      tbody.querySelectorAll('.del-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.watchlist = state.watchlist.filter(x => x.id !== btn.dataset.delId);
+          saveState();
+          renderAll();
+          showToast('관찰 종목을 삭제했습니다.');
+        });
+      });
+    }
+
+    // --- Render Virtual Tab ---
+    function renderVirtual() {
+      const trig = Number(state.settings.triggerPct);
+      const posMan = Math.round(Number(state.settings.positionSizeKrw) / 10000).toLocaleString('ko-KR');
+      const { triggered, logs, ruleA, ruleB, ruleC, qqqSum, ruleAClosed } = computeRulesSummary();
+      const totalWatch = state.watchlist.length;
+      const waitingCount = totalWatch - triggered.length;
+
+      document.getElementById('virtualSubtitle').textContent =
+        `관찰한 ${totalWatch}종목마다 처음 관찰가 ${trig}%를 기준으로 세 규칙을 가상으로 붙입니다. 건당 ${posMan}만 원이고, 같은 날 QQQ를 샀을 때와 비교합니다.`;
+      document.getElementById('virtualCountText').textContent = `체결 ${triggered.length}건 · 대기 ${waitingCount}종목`;
+      document.getElementById('waitingNotice').textContent =
+        `아직 ${trig}%에 닿지 않은 ${waitingCount}종목은 대기로 둡니다. 체결되면 자동으로 표에 들어옵니다.`;
+
+      const rows = [
+        { label: '규칙 A · 단기 스윙 (+15%/-10%)', sub: `${triggered.length}건, ${ruleAClosed}건 종료`, val: ruleA, qqq: qqqSum },
+        { label: '규칙 B · 추세 보유 (진입 후 유지)', sub: `${triggered.length}건, 보유 진행중`, val: ruleB, qqq: qqqSum },
+        { label: '규칙 C · 분할 대응 (50%/-10% 추가)', sub: `같은 ${triggered.length}건`, val: ruleC, qqq: qqqSum },
+      ];
+
+      document.getElementById('rulesCompareTbody').innerHTML = rows.map(r => {
+        const alpha = r.val - r.qqq;
+        const vCls = r.val >= 0 ? 'text-tossRed' : 'text-tossBlue';
+        const qCls = r.qqq >= 0 ? 'text-tossRed' : 'text-tossBlue';
+        const aCls = alpha >= 0 ? 'text-tossRed' : 'text-tossBlue';
+        return `
+          <tr>
+            <td class="py-3 px-3">
+              <div class="font-semibold text-slate-100">${r.label}</div>
+              <div class="text-[11px] text-slate-400 font-normal">${r.sub}</div>
+            </td>
+            <td class="py-3 px-3 text-right font-bold ${vCls}">${fmtMan(r.val)}</td>
+            <td class="py-3 px-3 text-right font-semibold ${qCls}">${fmtMan(r.qqq)}</td>
+            <td class="py-3 px-3 text-right font-semibold ${aCls}">${fmtMan(alpha)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('triggeredLogTbody').innerHTML = logs.map(({ w, m, pnlA, pnlQqq, qqqRet, closedA }) => {
+        const aCls = pnlA >= 0 ? 'text-tossRed' : 'text-tossBlue';
+        const qCls = pnlQqq >= 0 ? 'text-tossRed' : 'text-tossBlue';
+        return `
+          <tr class="hover:bg-card2/60 transition">
+            <td class="py-2.5 pr-2">
+              <div class="font-semibold">${w.name} <span class="text-xs text-slate-400">${w.ticker}</span></div>
+              <div class="text-[11px] text-slate-500">${closedA ? '조건 종료' : '보유중'}</div>
+            </td>
+            <td class="py-2.5 px-2 text-right">${fmtUsd(m.triggerPrice)}</td>
+            <td class="py-2.5 px-2 text-right">${fmtUsd(m.cur)}</td>
+            <td class="py-2.5 px-2 text-right ${m.afterEntryPct >= 0 ? 'text-tossRed' : 'text-tossBlue'}">${m.afterEntryPct > 0 ? '+' : ''}${m.afterEntryPct.toFixed(1)}%</td>
+            <td class="py-2.5 px-2 text-right font-semibold ${aCls}">${fmtMan(pnlA)}</td>
+            <td class="py-2.5 pl-2 text-right ${qCls}">${fmtMan(pnlQqq)} <span class="text-[10px] text-slate-400">(${qqqRet > 0 ? '+' : ''}${qqqRet.toFixed(1)}%)</span></td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="6" class="py-6 text-center text-slate-500 text-xs">현재 ${trig}% 진입 조건에 닿은 체결 종목이 없습니다. '검토·정찰' 탭에서 기준을 바꾸거나 -5% 버튼으로 테스트해보세요.</td></tr>`;
+
+      const ctx = document.getElementById('rulesChart');
+      if (rulesChart) rulesChart.destroy();
+      rulesChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['규칙 A (스윙)', '규칙 B (보유)', '규칙 C (분할)', '같은 날 QQQ'],
+          datasets: [{
+            label: '누적 가상 손익 (원)',
+            data: [Math.round(ruleA), Math.round(ruleB), Math.round(ruleC), Math.round(qqqSum)],
+            backgroundColor: ['#3182f6', '#22c55e', '#f59e0b', '#64748b'],
+            borderRadius: 8,
+            maxBarThickness: 48,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (c) => fmtKrw(c.raw)
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { color: '#cbd5e1', font: { size: 11 } }, grid: { display: false } },
+            y: {
+              ticks: {
+                color: '#94a3b8',
+                font: { size: 11 },
+                callback: (v) => (v / 10000).toFixed(0) + '만'
+              },
+              grid: { color: '#2b3340' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderAll() {
+      renderPortfolio();
+      renderWatchlist();
+      renderVirtual();
+    }
+
+    // --- Event Listeners ---
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.nav-tab').forEach(b => {
+          b.classList.toggle('tab-active', b === btn);
+          b.classList.toggle('tab-inactive', b !== btn);
+        });
+        document.querySelectorAll('.tab-panel').forEach(p => {
+          p.classList.toggle('hidden', p.id !== 'tab-' + target);
+        });
+        if (target === 'portfolio' && allocChart) allocChart.resize();
+        if (target === 'virtual' && rulesChart) rulesChart.resize();
+      });
+    });
+
+    document.querySelectorAll('.pfilter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        portfolioFilter = btn.dataset.pfilter;
+        document.querySelectorAll('.pfilter-btn').forEach(b => {
+          b.classList.toggle('chip-active', b === btn);
+          b.classList.toggle('chip-inactive', b !== btn);
+        });
+        renderPortfolio();
+      });
+    });
+
+    document.querySelectorAll('.wfilter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        watchlistFilter = btn.dataset.wfilter;
+        document.querySelectorAll('.wfilter-btn').forEach(b => {
+          b.classList.toggle('chip-active', b === btn);
+          b.classList.toggle('chip-inactive', b !== btn);
+        });
+        renderWatchlist();
+      });
+    });
+
+    document.getElementById('triggerSlider').addEventListener('input', (e) => {
+      state.settings.triggerPct = Number(e.target.value);
+      saveState();
+      renderWatchlist();
+      renderVirtual();
+    });
+
+    document.getElementById('positionSizeInput').addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      if (val >= 100000) {
+        state.settings.positionSizeKrw = val;
+        saveState();
+        renderWatchlist();
+        renderVirtual();
+      }
+    });
+
+    document.querySelectorAll('.amt-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = Number(btn.dataset.amt);
+        state.settings.positionSizeKrw = val;
+        document.querySelectorAll('.amt-preset').forEach(b => {
+          const active = b === btn;
+          b.classList.toggle('bg-tossBlue', active);
+          b.classList.toggle('text-white', active);
+          b.classList.toggle('border-tossBlue', active);
+          b.classList.toggle('bg-card', !active);
+          b.classList.toggle('border-line', !active);
+        });
+        saveState();
+        renderWatchlist();
+        renderVirtual();
+      });
+    });
+
+    document.getElementById('addWatchForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ticker = document.getElementById('newTicker').value.trim().toUpperCase();
+      const name = document.getElementById('newName').value.trim();
+      const obsPrice = Number(document.getElementById('newObsPrice').value);
+      const curPrice = Number(document.getElementById('newCurPrice').value);
+      const note = document.getElementById('newNote').value.trim() || '직접 등록';
+      if (!ticker || !name || obsPrice <= 0 || curPrice <= 0) return;
+      state.watchlist.unshift({
+        id: 'w-' + Date.now(),
+        ticker,
+        name,
+        obsPrice,
+        curPrice,
+        note,
+        qqqEntryReturnPct: 0.0
+      });
+      e.target.reset();
+      saveState();
+      renderAll();
+      showToast(`${name}(${ticker}) 관찰 리스트에 추가했습니다.`);
+    });
+
+    document.getElementById('jsonImportInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result));
+          if (!data.holdings || !data.watchlist) throw new Error('Invalid format');
+          state = {
+            ...DEFAULT_STATE,
+            ...data,
+            settings: { ...DEFAULT_STATE.settings, ...(data.settings || {}) },
+            meta: { ...DEFAULT_STATE.meta, ...(data.meta || {}) },
+          };
+          saveState();
+          renderAll();
+          showToast('data.json을 불러와 대시보드를 갱신했습니다.');
+        } catch (err) {
+          showToast('올바른 data.json 형식이 아닙니다.');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'data.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('현재 데이터를 data.json으로 저장했습니다.');
+    });
+
+    document.getElementById('copyYamlBtn').addEventListener('click', () => {
+      const text = document.getElementById('yamlSnippet').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('워크플로우 YAML을 복사했습니다.')).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    });
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('워크플로우 YAML을 복사했습니다.'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    // Init
+    renderAll();
+  </script>
+</body>
+</html>

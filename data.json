@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "lastUpdated": "2026-12-18 미장 마감 (KST 06:10 기준)",
+    "usdKrw": 1345.54,
+    "qqqPrice": 677.9,
+    "qqq1mChangePct": 1.18
+  },
+  "settings": {
+    "triggerPct": -20,
+    "positionSizeKrw": 10000000
+  },
+  "holdings": [
+    { "ticker": "SLDP", "name": "솔리드 파워", "qty": 4514, "evalKrw": 8807249, "pnlKrw": -10767525, "pnlPct": -55.0, "curPrice": 1.4, "targetPrice": 6.92, "action": "물타기 금지 / 반등 시 축소", "group": "warn", "color": "#3182f6" },
+    { "ticker": "CIFR", "name": "사이퍼 디지털", "qty": 487, "evalKrw": 5136800, "pnlKrw": -6942324, "pnlPct": -57.47, "curPrice": 7.84, "targetPrice": 20.33, "action": "실적 확인 후 분할 축소", "group": "warn", "color": "#60a5fa" },
+    { "ticker": "OUST", "name": "아우스터", "qty": 30, "evalKrw": 1218611, "pnlKrw": 59585, "pnlPct": 5.14, "curPrice": 30.15, "targetPrice": 58.0, "action": "핵심 보유 (유지)", "group": "hold", "color": "#f04452" },
+    { "ticker": "EOSE", "name": "이오스 에너지", "qty": 214, "evalKrw": 426118, "pnlKrw": -580224, "pnlPct": -57.65, "curPrice": 1.4, "targetPrice": 6.69, "action": "소액 관망", "group": "warn", "color": "#f59e0b" },
+    { "ticker": "JEPQ", "name": "JEPQ", "qty": 1, "evalKrw": 74218, "pnlKrw": -13064, "pnlPct": -14.96, "curPrice": 55.09, "targetPrice": null, "action": "코어 비중 확대 후보", "group": "hold", "color": "#22c55e" },
+    { "ticker": "ETC", "name": "자투리 4종 (ONDS·RZLV·KEEL·PLUG)", "qty": 4, "evalKrw": 11960, "pnlKrw": -12251, "pnlPct": -50.6, "curPrice": null, "targetPrice": null, "action": "정리 권장", "group": "trim", "color": "#64748b" }
+  ],
+  "watchlist": [
+    { "id": "w-nvda", "ticker": "NVDA", "name": "엔비디아", "obsPrice": 156.05, "curPrice": 123.28, "note": "1M 전 대비", "qqqEntryReturnPct": -5.9 },
+    { "id": "w-avgo", "ticker": "AVGO", "name": "브로드컴", "obsPrice": 495.0, "curPrice": 391.05, "note": "52주 고점", "qqqEntryReturnPct": -3.2 },
+    { "id": "w-msft", "ticker": "MSFT", "name": "마이크로소프트", "obsPrice": 518.15, "curPrice": 422.29, "note": "1M 전 대비", "qqqEntryReturnPct": -4.1 },
+    { "id": "w-jepq", "ticker": "JEPQ", "name": "JEPQ", "obsPrice": 61.72, "curPrice": 55.09, "note": "52주 고점", "qqqEntryReturnPct": -1.8 },
+    { "id": "w-qqq", "ticker": "QQQ", "name": "인베스코 QQQ", "obsPrice": 762.86, "curPrice": 677.9, "note": "52주 고점(벤치)", "qqqEntryReturnPct": 0.0 },
+    { "id": "w-oust", "ticker": "OUST", "name": "아우스터", "obsPrice": 30.15, "curPrice": 30.15, "note": "현재가 등록", "qqqEntryReturnPct": 0.0 }
+  ]
+}
